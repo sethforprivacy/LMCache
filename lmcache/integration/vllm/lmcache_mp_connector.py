@@ -856,6 +856,14 @@ class LMCacheMPConnector(KVConnectorBase_V1, SupportsHMA):
         )
 
         ret = self.scheduler_adapter.check_lookup_result(request.request_id)
+        logger.info(
+            "GB10TRACE sched get_num_new_matched_tokens session=%s "
+            "lookup_result=%s num_computed=%d state=%s",
+            request.request_id,
+            ret,
+            num_computed_tokens,
+            tracker.state,
+        )
         if ret is None:
             return None, True
 
@@ -889,6 +897,15 @@ class LMCacheMPConnector(KVConnectorBase_V1, SupportsHMA):
 
         logger.debug(
             "vLLM hit is: %d, Need to load is %d", num_computed_tokens, need_to_load
+        )
+        logger.info(
+            "GB10TRACE sched async-load requested session=%s vllm_hit=%d "
+            "lmcache_hit=%d need_to_load=%d async=%s",
+            request.request_id,
+            tracker.num_vllm_hit_tokens,
+            tracker.num_lmcache_hit_tokens,
+            need_to_load,
+            need_to_load > 0,
         )
         return need_to_load, need_to_load > 0
 
@@ -1186,6 +1203,12 @@ class LMCacheMPConnector(KVConnectorBase_V1, SupportsHMA):
                 request_tracker,
                 lmcache_tokens_per_chunk,
                 group_tokens_per_block=self._group_tokens_per_block,
+            )
+            logger.info(
+                "GB10TRACE sched retrieve metadata session=%s emitted=%s "
+                "(tracker -> READY)",
+                request_tracker.request_id,
+                r_metadata is not None,
             )
             if r_metadata is not None:
                 metadata.add_request_metadata(r_metadata)

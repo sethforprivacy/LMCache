@@ -691,6 +691,12 @@ class FSL2Adapter(L2AdapterInterface):
         with self._lock:
             self._completed_lookup_tasks[task_id] = bitmap
         self._lookup_efd.notify()
+        logger.info(
+            "GB10TRACE fs-l2 lookup completed + notified task_id=%s keys=%d found=%d",
+            task_id,
+            len(keys),
+            bitmap.popcount(),
+        )
 
     # ---- load -----------------------------------------------------------
 
@@ -782,6 +788,12 @@ class FSL2Adapter(L2AdapterInterface):
         with self._lock:
             self._completed_load_tasks[task_id] = bitmap
         self._load_efd.notify()
+        logger.info(
+            "GB10TRACE fs-l2 load completed + notified task_id=%s keys=%d loaded=%d",
+            task_id,
+            len(keys),
+            bitmap.popcount(),
+        )
 
     # ---- delete ---------------------------------------------------------
 

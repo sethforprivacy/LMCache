@@ -913,6 +913,15 @@ class PrefetchController(StorageControllerInterface):
                 spec.keys, spec.group_layout_descs
             )
             request.pending_lookup_tasks[adapter_id] = task_id
+            logger.info(
+                "GB10TRACE pf l2 lookup task created request_id=%d adapter=%d "
+                "task_id=%s keys=%d l1_locked=%d",
+                request_id,
+                adapter_id,
+                task_id,
+                len(spec.keys),
+                l1_readlocks.popcount(),
+            )
         self._in_flight_requests[request_id] = request
         self._status_in_flight_count += 1
         self._status_lookup_phase_count += 1
@@ -1222,6 +1231,12 @@ class PrefetchController(StorageControllerInterface):
         the request's current phase via the per-phase helper, then trigger
         the phase transition when done."""
         phase_adapters = signaled_adapters[request.phase]
+        logger.info(
+            "GB10TRACE pf advance request_id=%d phase=%s signaled=%s",
+            request.request_id,
+            request.phase.name,
+            sorted(phase_adapters),
+        )
         if not phase_adapters:
             return
         if request.phase == PrefetchPhase.LOOKUP:
@@ -1251,6 +1266,14 @@ class PrefetchController(StorageControllerInterface):
             request.lookup_results[adapter_idx] = result
             request.l2_adapter2readlocks[adapter_idx] = result
             del request.pending_lookup_tasks[adapter_idx]
+            logger.info(
+                "GB10TRACE pf l2 lookup task completed request_id=%d adapter=%d "
+                "task_id=%s found=%d",
+                request.request_id,
+                adapter_idx,
+                task_id,
+                result.popcount(),
+            )
 
     def _poll_load_results(
         self,
@@ -1268,6 +1291,14 @@ class PrefetchController(StorageControllerInterface):
             request.load_results[adapter_idx] = result
             del request.pending_load_tasks[adapter_idx]
             request.load_bytes_by_adapter.pop(adapter_idx, None)
+            logger.info(
+                "GB10TRACE pf l2 load task completed request_id=%d adapter=%d "
+                "task_id=%s loaded=%d",
+                request.request_id,
+                adapter_idx,
+                task_id,
+                result.popcount(),
+            )
 
             self._event_bus.publish(
                 Event(
@@ -1459,6 +1490,12 @@ class PrefetchController(StorageControllerInterface):
             self._completed_results[request_id] = result
             # Wake any WAIT_PREFETCH_STATUS handler blocked on this result.
             self._prefetch_results_cv.notify_all()
+            logger.info(
+                "GB10TRACE pf result published + waiters signaled request_id=%d "
+                "retained=%d",
+                request_id,
+                result.popcount(),
+            )
         removed = self._in_flight_requests.pop(request_id, None)
         if removed is not None:
             self._status_in_flight_count -= 1

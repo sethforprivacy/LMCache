@@ -780,6 +780,14 @@ class LMCacheMPSchedulerAdapter:
                 self._health_events[url].clear()
                 return
 
+        logger.info(
+            "GB10TRACE client LOOKUP submitted+acked session=%s tokens=%d "
+            "aligned_end=%d servers=%s",
+            request_id,
+            len(token_ids),
+            aligned_end,
+            self._server_urls,
+        )
         self._pending_lookups.add(request_id)
         self._lookup_params[request_id] = (token_ids, cache_salt)
 
@@ -878,11 +886,24 @@ class LMCacheMPSchedulerAdapter:
                 )
                 self._health_events[url].clear()
                 return 0
+            logger.info(
+                "GB10TRACE client QUERY_PREFETCH_STATUS session=%s server=%s "
+                "result=%s",
+                request_id,
+                url,
+                r,
+            )
             if r is None:
                 continue
             per_server[url] = int(r)
 
         if len(per_server) < len(self._server_urls):
+            logger.info(
+                "GB10TRACE client lookup still pending session=%s resolved=%s/%d",
+                request_id,
+                len(per_server),
+                len(self._server_urls),
+            )
             return None
 
         min_chunks = min(per_server.values())
@@ -898,6 +919,12 @@ class LMCacheMPSchedulerAdapter:
 
         token_count = min_chunks * self.lmcache_tokens_per_chunk
 
+        logger.info(
+            "GB10TRACE client lookup resolved session=%s per_server=%s tokens=%d",
+            request_id,
+            dict(per_server),
+            token_count,
+        )
         self._finished_lookup_results[request_id] = token_count
         return token_count
 
@@ -1539,6 +1566,14 @@ class LMCacheMPWorkerAdapter:
             self.blocks_in_chunk,
             skip_first_n_tokens=op.skip_first_n_tokens,
         )
+        logger.info(
+            "GB10TRACE worker RETRIEVE submitted session=%s range=[%d,%d) "
+            "skip_first=%d",
+            request_id,
+            op.start,
+            op.end,
+            op.skip_first_n_tokens,
+        )
         self.retrieve_futures[request_id] = (future, op.flat_block_ids)
         self.retrieve_events[request_id] = event
 
@@ -1695,7 +1730,15 @@ class LMCacheMPWorkerAdapter:
 
         for request_id, (r_future, r_block_ids) in self.retrieve_futures.items():
             if not r_future.query():
+                logger.info(
+                    "GB10TRACE worker RETRIEVE still pending session=%s",
+                    request_id,
+                )
                 continue
+            logger.info(
+                "GB10TRACE worker RETRIEVE future resolved session=%s",
+                request_id,
+            )
 
             r_result = r_future.result(timeout=60)
             finished_retrieves.add(request_id)
@@ -1816,7 +1859,15 @@ class LMCacheMPWorkerAdapter:
 
         for request_id, (r_future, r_block_ids) in self.retrieve_futures.items():
             if not r_future.query():
+                logger.info(
+                    "GB10TRACE worker RETRIEVE still pending session=%s",
+                    request_id,
+                )
                 continue
+            logger.info(
+                "GB10TRACE worker RETRIEVE future resolved session=%s",
+                request_id,
+            )
 
             r_result = r_future.result(timeout=60)
             finished_retrieves.add(request_id)

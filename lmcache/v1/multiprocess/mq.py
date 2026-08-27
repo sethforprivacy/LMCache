@@ -324,6 +324,11 @@ class MessageQueueClient:
                         strict=False,
                     )
                 ]
+                logger.info(
+                    "GB10TRACE mq-client sent uid=%d type=%s",
+                    request_uid,
+                    wrapped_request.request_type.name,
+                )
                 self.socket.send_multipart([b_request_uid, b_request_type] + b_payloads)
         except queue.Empty:
             pass
@@ -348,6 +353,12 @@ class MessageQueueClient:
         request_type = msgspec_decode(b_request_type, cls=RequestType)
         response_cls = get_response_class(request_type)
 
+        logger.info(
+            "GB10TRACE mq-client recv uid=%d type=%s pending=%s",
+            request_uid,
+            request_type.name,
+            request_uid in self.pending_futures,
+        )
         if request_uid in self.pending_futures:
             future = self.pending_futures.pop(request_uid)
             if b_response:
@@ -355,6 +366,14 @@ class MessageQueueClient:
                 future.set_result(response)
             else:
                 future.set_result(None)
+            logger.info("GB10TRACE mq-client future resolved uid=%d", request_uid)
+        else:
+            logger.info(
+                "GB10TRACE mq-client DROPPED response uid=%d type=%s "
+                "(no pending future)",
+                request_uid,
+                request_type.name,
+            )
 
     def submit_request(
         self,
@@ -375,6 +394,11 @@ class MessageQueueClient:
         """
         future: MessagingFuture[T] = MessagingFuture()
         request_uid = next(self._request_counter)
+        logger.info(
+            "GB10TRACE mq-client submit uid=%d type=%s",
+            request_uid,
+            request_type.name,
+        )
         self.input_queue.put(
             MessageQueueClient.WrappedRequest(
                 request_uid=request_uid,
@@ -537,6 +561,10 @@ class MessageQueueServer:
         response = handler_entry(payloads)
         response_cls = handler_entry.get_response_class()
         b_response = msgspec_encode(response, cls=response_cls)
+        logger.info(
+            "GB10TRACE mq-server sync response sent uid=%s",
+            decode_request_uid(prefix_frames[1]),
+        )
         if response is not None:
             self.socket.send_multipart(prefix_frames + [b_response])
         else:
@@ -559,11 +587,16 @@ class MessageQueueServer:
                 prefix_frames[0] is the zmq identity used as affinity key.
         """
         affinity_key = hash(prefix_frames[0])
+        request_uid = decode_request_uid(prefix_frames[1])
         future = handler_entry(payloads, affinity_key=affinity_key)
 
         def _notify_response(fut: Future):
             try:
                 response = fut.result()
+                logger.info(
+                    "GB10TRACE mq-server blocking response computed uid=%d",
+                    request_uid,
+                )
                 response_cls = handler_entry.get_response_class()
                 b_response = msgspec_encode(response, cls=response_cls)
                 frames_to_send = (
@@ -574,9 +607,16 @@ class MessageQueueServer:
 
                 self.output_queue.put(frames_to_send)
                 self._output_efd.notify()
+                logger.info(
+                    "GB10TRACE mq-server response queued uid=%d", request_uid
+                )
 
             except Exception:
-                logger.exception("Error in blocking handler")
+                logger.exception(
+                    "GB10TRACE mq-server DROPPED response uid=%d "
+                    "(blocking handler raised; client future never resolves)",
+                    request_uid,
+                )
 
         future.add_done_callback(_notify_response)
 
@@ -615,6 +655,11 @@ class MessageQueueServer:
 
                 identity, b_request_uid, b_request_type, *payloads = msg
                 request_type = msgspec_decode(b_request_type, cls=RequestType)
+                logger.info(
+                    "GB10TRACE mq-server received uid=%s type=%s",
+                    decode_request_uid(b_request_uid),
+                    request_type.name,
+                )
 
                 if handler_entry := self.handlers.get(request_type):
                     try:

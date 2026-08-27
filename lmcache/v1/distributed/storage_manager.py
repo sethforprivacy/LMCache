@@ -586,6 +586,15 @@ class StorageManager:
             l2_orig_indices = tuple(range(l1_key_boundary, len(keys)))
 
         submit_time = time.monotonic()
+        logger.info(
+            "GB10TRACE sm prefetch split external_request_id=%s total_keys=%d "
+            "l1_hit_chunks=%d remaining_for_l2=%d prefetch_request_id=%d",
+            external_request_id,
+            len(keys),
+            l1_hit_chunks,
+            len(remaining_keys),
+            prefetch_request_id,
+        )
         logger.debug(
             "Prefetch request submitted: "
             "%d total keys, %d L1 hit chunks (%d retained keys), "

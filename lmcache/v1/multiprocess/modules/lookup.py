@@ -324,6 +324,14 @@ class LookupModule:
             )
             return
 
+        logger.info(
+            "GB10TRACE server LOOKUP received session=%s chunks=%d obj_keys=%d "
+            "num_kv_readers=%d",
+            key.request_id,
+            len(chunk_hashes),
+            len(obj_keys),
+            num_kv_readers,
+        )
         handle = self._ctx.storage_manager.submit_prefetch_task(
             PrefetchRequestSpec(
                 keys=obj_keys,
@@ -332,6 +340,13 @@ class LookupModule:
                 attn_desc=attn_desc,
             ),
             external_request_id=key.request_id,
+        )
+        logger.info(
+            "GB10TRACE server LOOKUP prefetch job registered session=%s "
+            "prefetch_request_id=%d l1_hit_chunks=%d",
+            key.request_id,
+            handle.prefetch_request_id,
+            handle.l1_hit_chunks,
         )
         self._register_prefetch_job(
             _PrefetchJob(
@@ -402,6 +417,13 @@ class LookupModule:
             return 0
 
         found = self._ctx.storage_manager.query_prefetch_status(job.handle)
+        logger.info(
+            "GB10TRACE server QUERY_PREFETCH_STATUS session=%s "
+            "prefetch_request_id=%d done=%s",
+            request_id,
+            job.handle.prefetch_request_id,
+            found is not None,
+        )
         if found is None:
             return None
 
@@ -441,6 +463,11 @@ class LookupModule:
         with self._prefetch_job_lock:
             self._prefetch_jobs.pop(request_id, None)
 
+        logger.info(
+            "GB10TRACE server lookup result computed session=%s found_chunks=%d",
+            request_id,
+            found_count,
+        )
         return found_count
 
     def wait_prefetch_status(
@@ -472,8 +499,21 @@ class LookupModule:
             )
             return 0
 
+        logger.info(
+            "GB10TRACE server WAIT_PREFETCH_STATUS waiting session=%s timeout=%s",
+            request_id,
+            timeout,
+        )
         if not self._ctx.storage_manager.wait_prefetch_status(job.handle, timeout):
+            logger.info(
+                "GB10TRACE server WAIT_PREFETCH_STATUS timed out session=%s",
+                request_id,
+            )
             return None
+        logger.info(
+            "GB10TRACE server WAIT_PREFETCH_STATUS signaled session=%s",
+            request_id,
+        )
         return self.query_prefetch_status(request_id)
 
     def free_lookup_locks(
